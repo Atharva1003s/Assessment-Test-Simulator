@@ -22,19 +22,33 @@ function createApp(db) {
     .filter(Boolean);
   const allowedOrigins = new Set([
     ...configuredOrigins,
+    ...(process.env.RENDER_EXTERNAL_URL ? [process.env.RENDER_EXTERNAL_URL.replace(/\/$/, '')] : []),
     'http://localhost:5173',
     'http://127.0.0.1:5173',
   ]);
 
+  const clientDistPath = path.resolve(__dirname, '../../client/dist');
+  const clientIndexHtml = path.join(clientDistPath, 'index.html');
+  const hasBuiltClient = env.nodeEnv !== 'test' && fs.existsSync(clientIndexHtml);
+
+  // Serve static frontend assets before API CORS checks so <script type="module" crossorigin> always loads
+  if (hasBuiltClient) {
+    app.use(express.static(clientDistPath));
+  }
+
   app.use(
-    cors({
-      origin: (origin, callback) => {
-        if (!origin || allowedOrigins.has(origin.replace(/\/$/, ''))) {
-          return callback(null, true);
-        }
-        return callback(new Error(`CORS origin not allowed: ${origin}`));
-      },
-      credentials: true,
+    '/api',
+    cors((req, callback) => {
+      const origin = req.headers.origin ? req.headers.origin.replace(/\/$/, '') : '';
+      const host = req.get('host');
+      const isSameOrigin = Boolean(
+        origin && host && (origin === `https://${host}` || origin === `http://${host}`)
+      );
+
+      if (!origin || isSameOrigin || allowedOrigins.has(origin)) {
+        return callback(null, { origin: true, credentials: true });
+      }
+      return callback(new Error(`CORS origin not allowed: ${origin}`));
     })
   );
   app.use(express.json({ limit: '2mb' }));
@@ -62,11 +76,8 @@ function createApp(db) {
     res.status(404).json({ error: 'API endpoint not found.' });
   });
 
-  // Serve built React frontend in single-service deployments when client/dist exists
-  const clientDistPath = path.resolve(__dirname, '../../client/dist');
-  const clientIndexHtml = path.join(clientDistPath, 'index.html');
-  if (env.nodeEnv !== 'test' && fs.existsSync(clientIndexHtml)) {
-    app.use(express.static(clientDistPath));
+  // Serve built React frontend SPA fallback when client/dist exists
+  if (hasBuiltClient) {
     app.get('*', (_req, res) => {
       res.sendFile(clientIndexHtml);
     });

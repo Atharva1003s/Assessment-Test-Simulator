@@ -26,8 +26,12 @@ const RecruiterShell: React.FC<{ children: React.ReactNode }> = ({ children }) =
   useEffect(() => {
     ensureRecruiterSession()
       .then((token) => setAuthenticated(Boolean(token)))
-      .catch((err) => {
+      .catch((err: unknown) => {
         console.error('Session initialization failed:', err);
+        const msg =
+          (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
+          'Unable to connect to the backend API. Check server logs or sign in below.';
+        setLoginError(msg);
         setAuthenticated(false);
       })
       .finally(() => setReady(true));
