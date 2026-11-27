@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: talentassess-ai
+    runtime: node
+    plan: free
+    buildCommand: npm run install:all && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ALLOW_DEMO_SESSION
+        value: "true"
+      - key: PORT
+        value: "5000"
+      - key: DB_PATH
+        value: ./data/talentassess.sqlite
+      - key: JWT_SECRET
+        generateValue: true
+      - key: RECRUITER_ACCESS_CODE
+        generateValue: true
+      - key: AUTOMATIONEDGE_API_KEY
+        generateValue: true
+      - key: AUTOMATIONEDGE_WEBHOOK_SECRET
+        generateValue: true
+      - key: FRONTEND_URL
+        sync: false
+      - key: AUTOMATIONEDGE_WEBHOOK_URL
+        sync: false
