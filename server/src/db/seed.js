@@ -73,21 +73,21 @@ function seedDatabase(db) {
     const assessments = [
       {
         assessment_id: 'ASSESS_001',
-        assessment_name: 'AI/ML Engineer Technical Screening',
+        assessment_name: 'Standard Company Screening Assessment (AI/ML)',
         job_opening_id: '2490640000000401110',
-        skills: ['Python', 'SQL', 'Machine Learning', 'Artificial Intelligence'],
+        skills: ['Quantitative Aptitude', 'Logical Reasoning', 'Verbal Ability', 'Workplace Judgment'],
       },
       {
         assessment_id: 'ASSESS_002',
-        assessment_name: 'Full Stack Developer Technical Screening',
+        assessment_name: 'Standard Company Screening Assessment (Full Stack)',
         job_opening_id: '2490640000000401115',
-        skills: ['JavaScript', 'TypeScript', 'React', 'Node.js', 'SQL'],
+        skills: ['Quantitative Aptitude', 'Logical Reasoning', 'Verbal Ability', 'Workplace Judgment'],
       },
       {
         assessment_id: 'ASSESS_003',
-        assessment_name: 'Cloud DevOps Engineer Screening',
+        assessment_name: 'Standard Company Screening Assessment (DevOps)',
         job_opening_id: '2490640000000401122',
-        skills: ['Docker', 'Kubernetes', 'AWS'],
+        skills: ['Quantitative Aptitude', 'Logical Reasoning', 'Verbal Ability', 'Workplace Judgment'],
       },
     ];
 
@@ -285,12 +285,14 @@ function seedDatabase(db) {
         assignment_id, candidate_id, job_opening_id, assessment_id,
         total_questions, correct_answers, incorrect_answers, total_marks, marks_obtained,
         cutoff_percentage, percentage, result, next_stage, skill_breakdown, submitted_at, evaluated_at
-      ) VALUES (?, ?, ?, ?, 4, 4, 0, 100, 100, 75, 100, 'PASS', 'Interview', ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, 0, 100, 100, 75, 100, 'PASS', 'Interview', ?, ?, ?)`,
       [
         elenaAssign.lastInsertRowid,
         '249064000000417025',
         '2490640000000401110',
         'ASSESS_001',
+        assess1Questions.length,
+        assess1Questions.length,
         JSON.stringify(elenaBreakdown),
         '2026-11-26T09:53:12+05:30',
         '2026-11-26T09:53:12+05:30',
@@ -318,7 +320,7 @@ function seedDatabase(db) {
 
     const assess2Questions = db.all('SELECT * FROM questions WHERE assessment_id = ? ORDER BY question_order ASC', ['ASSESS_002']);
     const marcusBreakdown = assess2Questions.map((q, idx) => {
-      const isRight = idx !== 3; // misses 1 of 5 -> 80%
+      const isRight = idx < 8; // misses 2 of 10 -> 80%
       const chosen = isRight ? q.correct_option : (q.correct_option === 'A' ? 'B' : 'A');
       const marks = isRight ? q.marks : 0;
       db.run(
@@ -343,12 +345,13 @@ function seedDatabase(db) {
         assignment_id, candidate_id, job_opening_id, assessment_id,
         total_questions, correct_answers, incorrect_answers, total_marks, marks_obtained,
         cutoff_percentage, percentage, result, next_stage, skill_breakdown, submitted_at, evaluated_at
-      ) VALUES (?, ?, ?, ?, 5, 4, 1, 100, 80, 75, 80, 'PASS', 'Interview', ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, 8, 2, 100, 80, 75, 80, 'PASS', 'Interview', ?, ?, ?)`,
       [
         marcusAssign.lastInsertRowid,
         '249064000000417031',
         '2490640000000401115',
         'ASSESS_002',
+        assess2Questions.length,
         JSON.stringify(marcusBreakdown),
         '2026-11-26T10:31:45+05:30',
         '2026-11-26T10:31:45+05:30',
@@ -375,7 +378,7 @@ function seedDatabase(db) {
     );
 
     const liamBreakdown = assess2Questions.map((q, idx) => {
-      const isRight = idx < 2; // 2 of 5 -> 40%
+      const isRight = idx < 4; // 4 of 10 -> 40%
       const chosen = isRight ? q.correct_option : (q.correct_option === 'A' ? 'B' : 'A');
       const marks = isRight ? q.marks : 0;
       db.run(
@@ -400,12 +403,13 @@ function seedDatabase(db) {
         assignment_id, candidate_id, job_opening_id, assessment_id,
         total_questions, correct_answers, incorrect_answers, total_marks, marks_obtained,
         cutoff_percentage, percentage, result, next_stage, skill_breakdown, submitted_at, evaluated_at
-      ) VALUES (?, ?, ?, ?, 5, 2, 3, 100, 40, 75, 40, 'FAIL', 'Assessment Failed', ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, 4, 6, 100, 40, 75, 40, 'FAIL', 'Assessment Failed', ?, ?, ?)`,
       [
         liamAssign.lastInsertRowid,
         '249064000000417059',
         '2490640000000401115',
         'ASSESS_002',
+        assess2Questions.length,
         JSON.stringify(liamBreakdown),
         '2026-11-26T11:16:20+05:30',
         '2026-11-26T11:16:20+05:30',

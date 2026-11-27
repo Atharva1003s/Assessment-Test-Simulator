@@ -113,7 +113,7 @@ function createJobRouter(db) {
             question_type, questions_per_skill, attempts_allowed,
             total_questions, status, created_at, updated_at
           ) VALUES (?, ?, ?, 15, 75, 100, 'MCQ', 1, 1, ?, 'Ready', ?, ?)`,
-          [assessId, `${jobTitle} Technical Screening`, jobId, questions.length, now, now]
+          [assessId, `${jobTitle} — Standard Company Screening`, jobId, questions.length, now, now]
         );
 
         for (const q of questions) {

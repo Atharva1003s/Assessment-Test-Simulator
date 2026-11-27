@@ -82,7 +82,7 @@ function createAssessmentManagementRouter(db) {
     const countRow = db.get('SELECT COUNT(*) AS count FROM assessments');
     const nextNum = (countRow ? countRow.count : 0) + 1;
     const assessmentId = String(body.assessment_id || `ASSESS_${String(nextNum).padStart(3, '0')}`).trim();
-    const assessmentName = String(body.assessment_name || `${job.job_title} Technical Screening`).trim();
+    const assessmentName = String(body.assessment_name || `${job.job_title} — Standard Company Screening`).trim();
     const variantIndex = Number(body.variant_index || 0);
     const now = formatIsoWithLocalOffset(new Date());
 
@@ -312,7 +312,7 @@ function createAssessmentManagementRouter(db) {
             question_type, questions_per_skill, attempts_allowed,
             total_questions, status, created_at, updated_at
           ) VALUES (?, ?, ?, 15, 75, 100, 'MCQ', 1, 1, ?, 'Ready', ?, ?)`,
-          [newAssessId, `${job.job_title} Technical Screening`, jobOpeningId, generatedQuestions.length, now, now]
+          [newAssessId, `${job.job_title} — Standard Company Screening`, jobOpeningId, generatedQuestions.length, now, now]
         );
         for (const q of generatedQuestions) {
           db.run(

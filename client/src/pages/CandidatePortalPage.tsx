@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Clock,
   CheckCircle2,
@@ -21,6 +21,124 @@ function formatCountdown(totalSeconds: number): string {
   const secs = safe % 60;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
+
+export const UniversalAssessmentEntry: React.FC = () => {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const queryEmail = searchParams.get('email') || '';
+  const queryName = searchParams.get('name') || searchParams.get('candidate_name') || '';
+  const queryCandidateId = searchParams.get('candidate_id') || '';
+
+  const [name, setName] = useState(queryName);
+  const [email, setEmail] = useState(queryEmail);
+  const [submitting, setSubmitting] = useState(Boolean(queryEmail || queryCandidateId));
+  const [error, setError] = useState('');
+
+  const startUniversalSession = useCallback(
+    async (payload: { name: string; email: string; candidate_id?: string }) => {
+      setSubmitting(true);
+      setError('');
+      try {
+        const res = await portalApi.post<{ token: string }>('/assessments/universal-start', payload);
+        navigate(`/assessment/${res.data.token}`, { replace: true });
+      } catch (err: any) {
+        setError(err.response?.data?.error || 'Unable to start assessment. Please check your details and try again.');
+        setSubmitting(false);
+      }
+    },
+    [navigate]
+  );
+
+  useEffect(() => {
+    if (queryEmail || queryCandidateId) {
+      startUniversalSession({
+        name: queryName,
+        email: queryEmail,
+        candidate_id: queryCandidateId || undefined,
+      });
+    }
+  }, [queryEmail, queryName, queryCandidateId, startUniversalSession]);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    startUniversalSession({ name: name.trim(), email: email.trim() });
+  };
+
+  if (submitting && (queryEmail || queryCandidateId) && !error) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+        <div className="text-center space-y-2">
+          <div className="w-10 h-10 border-4 border-navy-900 border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-sm font-medium text-slate-600">Preparing your assessment...</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+      <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 shadow-lg p-6 sm:p-8">
+        <div className="flex items-center gap-3 mb-5">
+          <div className="w-10 h-10 rounded-xl bg-navy-950 text-white flex items-center justify-center">
+            <Cpu className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="font-bold text-navy-950 text-base">TalentAssess AI</div>
+            <div className="text-xs text-slate-500">Standard Company Screening Test</div>
+          </div>
+        </div>
+
+        <h1 className="text-xl font-bold text-navy-950">Start Your Assessment</h1>
+        <p className="text-sm text-slate-600 mt-1">
+          Enter your details to begin the 10-question general aptitude &amp; workplace screening assessment (15 minutes, 100 marks).
+        </p>
+
+        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+              Full Name
+            </label>
+            <input
+              type="text"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Bob DaMinion"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+              Email Address
+            </label>
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="e.g. candidate@example.com"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+            />
+          </div>
+
+          {error && (
+            <div className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-medium text-rose-700">
+              {error}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-semibold text-sm shadow-sm transition-colors"
+          >
+            {submitting ? 'Loading Assessment...' : 'Continue to Assessment'}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+};
 
 export const CandidatePortalPage: React.FC = () => {
   const { token } = useParams<{ token: string }>();

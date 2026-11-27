@@ -13,7 +13,7 @@ import { AssessmentsPage } from './pages/AssessmentsPage';
 import { ResultsListPage } from './pages/ResultsListPage';
 import { ResultDetailPage } from './pages/ResultDetailPage';
 import { IntegrationPage } from './pages/IntegrationPage';
-import { CandidatePortalPage } from './pages/CandidatePortalPage';
+import { CandidatePortalPage, UniversalAssessmentEntry } from './pages/CandidatePortalPage';
 
 const RecruiterShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [ready, setReady] = useState(false);
@@ -126,6 +126,9 @@ export function App() {
     <BrowserRouter>
       <Routes>
         {/* Candidate-facing isolated examination portal */}
+        <Route path="/assessment" element={<UniversalAssessmentEntry />} />
+        <Route path="/assessment/start" element={<UniversalAssessmentEntry />} />
+        <Route path="/start-assessment" element={<UniversalAssessmentEntry />} />
         <Route path="/assessment/:token" element={<CandidatePortalPage />} />
 
         {/* Recruiter SaaS Modules */}

@@ -9,18 +9,20 @@ const { distributeMarks, generateQuestionsForSkills } = require('../src/data/que
 async function runTests() {
   console.log('Running TalentAssess AI End-to-End API & Evaluation Tests...');
 
-  // 1. Test marks distribution & 1-question-per-skill rules
-  assert.deepStrictEqual(distributeMarks(3), [34, 33, 33], '3 skills should distribute 34, 33, 33');
-  assert.deepStrictEqual(distributeMarks(4), [25, 25, 25, 25], '4 skills should distribute 25 each');
-  assert.deepStrictEqual(distributeMarks(5), [20, 20, 20, 20, 20], '5 skills should distribute 20 each');
-  assert.deepStrictEqual(distributeMarks(6), [17, 17, 17, 17, 16, 16], '6 skills should sum to 100');
+  // 1. Test marks distribution & standardized 10-question company assessment
+  assert.deepStrictEqual(distributeMarks(3), [34, 33, 33], '3 questions should distribute 34, 33, 33');
+  assert.deepStrictEqual(distributeMarks(4), [25, 25, 25, 25], '4 questions should distribute 25 each');
+  assert.deepStrictEqual(distributeMarks(5), [20, 20, 20, 20, 20], '5 questions should distribute 20 each');
+  assert.deepStrictEqual(distributeMarks(6), [17, 17, 17, 17, 16, 16], '6 questions should sum to 100');
   for (let n = 1; n <= 10; n += 1) {
     const sum = distributeMarks(n).reduce((a, b) => a + b, 0);
-    assert.strictEqual(sum, 100, `Sum for ${n} skills must equal 100`);
+    assert.strictEqual(sum, 100, `Sum for ${n} questions must equal 100`);
   }
-  const gen = generateQuestionsForSkills(['Python', 'SQL', 'Machine Learning', 'Artificial Intelligence']);
-  assert.strictEqual(gen.length, 4);
-  console.log('PASS: Skill-based question generation & 100-mark distribution verified.');
+  const genA = generateQuestionsForSkills(['Python', 'SQL']);
+  const genB = generateQuestionsForSkills(['Docker', 'Kubernetes', 'AWS']);
+  assert.strictEqual(genA.length, 10);
+  assert.deepStrictEqual(genA, genB, 'All roles must receive the exact same non-technical company questions and options');
+  console.log('PASS: Standardized 10-question company assessment & 100-mark distribution verified.');
 
   // 2. Initialize isolated in-memory SQLite DB & seed demo data
   const db = new DatabaseManager();
@@ -51,19 +53,19 @@ async function runTests() {
   // 5. Verify Candidate Portal GET /:token does NOT expose correct_option
   const portalRes = await request(app).get('/api/assessments/demo-bob-daminion-ai-ml');
   assert.strictEqual(portalRes.status, 200);
-  assert.strictEqual(portalRes.body.questions.length, 4);
+  assert.strictEqual(portalRes.body.questions.length, 10);
   for (const q of portalRes.body.questions) {
     assert.strictEqual(q.correct_option, undefined, 'correct_option MUST NEVER be exposed to candidate portal');
     assert.strictEqual(q.explanation, undefined, 'explanation MUST NEVER be exposed to candidate portal');
   }
   console.log('PASS: Candidate portal hides correct answers securely.');
 
-  // 6. Start, autosave, and submit Bob DaMinion with 3/4 correct (75% = PASS boundary)
+  // 6. Start, autosave, and submit Bob DaMinion with 8/10 correct (80% >= 75% = PASS)
   const startRes = await request(app).post('/api/assessments/demo-bob-daminion-ai-ml/start');
   assert.strictEqual(startRes.status, 200);
   assert.strictEqual(startRes.body.status, 'In Progress');
 
-  // Fetch true answers internally from DB to simulate 3/4 correct (75%)
+  // Fetch true answers internally from DB to simulate 8/10 correct (80%)
   const dbQuestions = db.all('SELECT * FROM questions WHERE assessment_id = ? ORDER BY question_order ASC', [
     'ASSESS_001',
   ]);
@@ -72,16 +74,15 @@ async function runTests() {
     .send({ question_id: dbQuestions[0].id, selected_option: dbQuestions[0].correct_option });
   assert.strictEqual(ansRes1.status, 200);
 
-  const wrongOpt = dbQuestions[3].correct_option === 'A' ? 'B' : 'A';
+  const answersPayload = {};
+  dbQuestions.forEach((q, idx) => {
+    if (idx === 0) return; // already autosaved
+    answersPayload[q.id] = idx < 8 ? q.correct_option : (q.correct_option === 'A' ? 'B' : 'A');
+  });
+
   const submitRes = await request(app)
     .post('/api/assessments/demo-bob-daminion-ai-ml/submit')
-    .send({
-      answers: {
-        [dbQuestions[1].id]: dbQuestions[1].correct_option,
-        [dbQuestions[2].id]: dbQuestions[2].correct_option,
-        [dbQuestions[3].id]: wrongOpt,
-      },
-    });
+    .send({ answers: answersPayload });
   assert.strictEqual(submitRes.status, 200);
   assert.strictEqual(submitRes.body.submitted, true);
   assert.strictEqual(submitRes.body.confirmation.candidate_id, '249064000000417018');
@@ -92,7 +93,7 @@ async function runTests() {
     .send({ answers: {} });
   assert.strictEqual(dupRes.status, 409, 'Duplicate submissions must be rejected with 409');
 
-  // 7. Verify Evaluation Result & AutomationEdge JSON format (75% PASS -> Interview)
+  // 7. Verify Evaluation Result & AutomationEdge JSON format (80% PASS -> Interview)
   const bobResultRes = await request(app)
     .get('/api/results/249064000000417018')
     .set('x-api-key', apiKey);
@@ -100,15 +101,15 @@ async function runTests() {
   const aePayload = bobResultRes.body.automationedge_payload;
   assert.strictEqual(aePayload.candidate_id, '249064000000417018');
   assert.strictEqual(aePayload.job_id, '2490640000000401110');
-  assert.strictEqual(aePayload.percentage, 75);
-  assert.strictEqual(aePayload.marks_obtained, 75);
+  assert.strictEqual(aePayload.percentage, 80);
+  assert.strictEqual(aePayload.marks_obtained, 80);
   assert.strictEqual(aePayload.cutoff_percentage, 75);
   assert.strictEqual(aePayload.result, 'PASS');
   assert.strictEqual(aePayload.next_stage, 'Interview');
   assert.strictEqual(aePayload.assessment_status, 'Completed');
   console.log('PASS: 75% inclusive PASS cutoff & AutomationEdge JSON format verified.');
 
-  // 8. Test inbound AutomationEdge flow -> create job (3 skills), create candidate, assign, submit 1/3 (33% -> FAIL)
+  // 8. Test inbound AutomationEdge flow -> create job, create candidate, assign, submit 4/10 (40% -> FAIL)
   const newJobRes = await request(app)
     .post('/api/jobs')
     .set('x-api-key', apiKey)
@@ -120,7 +121,7 @@ async function runTests() {
       auto_generate_assessment: true,
     });
   assert.strictEqual(newJobRes.status, 201);
-  assert.strictEqual(newJobRes.body.assessment.total_questions, 3);
+  assert.strictEqual(newJobRes.body.assessment.total_questions, 10);
 
   const newCandRes = await request(app)
     .post('/api/candidates')
@@ -145,25 +146,43 @@ async function runTests() {
   const newQs = db.all('SELECT * FROM questions WHERE assessment_id = ? ORDER BY question_order ASC', [
     newJobRes.body.assessment.assessment_id,
   ]);
+  assert.deepStrictEqual(
+    newQs.map((q) => q.question_text),
+    dbQuestions.map((q) => q.question_text),
+    'Different job openings must serve the exact same questions'
+  );
   await request(app).post(`/api/assessments/${token}/start`);
+  const samAnswers = {};
+  newQs.forEach((q, idx) => {
+    samAnswers[q.id] = idx < 4 ? q.correct_option : (q.correct_option === 'A' ? 'B' : 'A'); // 40 marks -> 40% -> FAIL
+  });
   await request(app)
     .post(`/api/assessments/${token}/submit`)
-    .send({
-      answers: {
-        [newQs[0].id]: newQs[0].correct_option, // 34 marks -> 34% -> FAIL
-        [newQs[1].id]: newQs[1].correct_option === 'A' ? 'B' : 'A',
-        [newQs[2].id]: newQs[2].correct_option === 'A' ? 'B' : 'A',
-      },
-    });
+    .send({ answers: samAnswers });
 
   const samResult = await request(app)
     .get('/api/results/249064000000999002')
     .set('x-api-key', apiKey);
   assert.strictEqual(samResult.status, 200);
-  assert.strictEqual(samResult.body.automationedge_payload.percentage, 34);
+  assert.strictEqual(samResult.body.automationedge_payload.percentage, 40);
   assert.strictEqual(samResult.body.automationedge_payload.result, 'FAIL');
   assert.strictEqual(samResult.body.automationedge_payload.next_stage, 'Assessment Failed');
   console.log('PASS: FAIL evaluation (<75%) & next_stage = "Assessment Failed" verified.');
+
+  // 9. Verify universal email entry endpoint returns a working token with the same questions
+  const univRes = await request(app)
+    .post('/api/assessments/universal-start')
+    .send({ name: 'Walkin Candidate', email: 'walkin@example.com' });
+  assert.strictEqual(univRes.status, 200);
+  assert.ok(univRes.body.token);
+  const univPortalRes = await request(app).get(`/api/assessments/${univRes.body.token}`);
+  assert.strictEqual(univPortalRes.status, 200);
+  assert.deepStrictEqual(
+    univPortalRes.body.questions.map((q) => q.question_text),
+    dbQuestions.map((q) => q.question_text),
+    'Universal email link must serve the exact same company questions'
+  );
+  console.log('PASS: Universal email Start Assessment entry verified.');
 
   console.log('\nALL BACKEND TESTS PASSED SUCCESSFULLY!');
 }

@@ -1,4 +1,7 @@
 const express = require('express');
+const { v4: uuidv4 } = require('uuid');
+const env = require('../config/env');
+const { generateStandardCompanyQuestions } = require('../data/questionBank');
 const { evaluateAndCompleteAssignment, formatIsoWithLocalOffset } = require('../services/evaluationService');
 
 function computeRemainingSeconds(assignment, durationMinutes) {
@@ -12,6 +15,146 @@ function computeRemainingSeconds(assignment, durationMinutes) {
 
 function createCandidatePortalRouter(db) {
   const router = express.Router();
+
+  // Universal entry endpoint for any email "Start Assessment" button (no pre-generated token needed).
+  // Creates/finds the candidate and ensures they get the unified company assessment.
+  router.post('/universal-start', (req, res) => {
+    const body = req.body || {};
+    const email = String(body.email || '').trim().toLowerCase();
+    const name = String(body.name || body.candidate_name || '').trim();
+    const providedCandidateId = String(body.candidate_id || '').trim();
+
+    if (!email && !providedCandidateId) {
+      return res.status(400).json({ error: 'Please enter your email address to start the assessment.' });
+    }
+
+    let candidate = null;
+    if (providedCandidateId) {
+      candidate = db.get('SELECT * FROM candidates WHERE candidate_id = ?', [providedCandidateId]);
+    }
+    if (!candidate && email) {
+      candidate = db.get('SELECT * FROM candidates WHERE LOWER(email) = ?', [email]);
+    }
+
+    const now = formatIsoWithLocalOffset(new Date());
+
+    // Ensure a default job opening & standard assessment exist
+    let assessment = db.get('SELECT * FROM assessments ORDER BY created_at ASC LIMIT 1');
+    let job = assessment
+      ? db.get('SELECT * FROM job_openings WHERE job_opening_id = ?', [assessment.job_opening_id])
+      : db.get('SELECT * FROM job_openings ORDER BY created_at ASC LIMIT 1');
+
+    if (!job) {
+      const defaultJobId = 'GENERAL_SCREENING_001';
+      db.run(
+        `INSERT INTO job_openings (
+          job_opening_id, job_title, department, required_skills,
+          required_experience, job_location, job_opening_status, created_at, updated_at
+        ) VALUES (?, 'General Company Screening', 'Talent Acquisition', ?, 'All Levels', 'Remote', 'Open', ?, ?)`,
+        [defaultJobId, JSON.stringify(['General Aptitude', 'Logical Reasoning', 'Workplace Judgment']), now, now]
+      );
+      job = db.get('SELECT * FROM job_openings WHERE job_opening_id = ?', [defaultJobId]);
+    }
+
+    if (!assessment) {
+      const standardQuestions = generateStandardCompanyQuestions();
+      const assessId = 'ASSESS_001';
+      db.transaction(() => {
+        db.run(
+          `INSERT INTO assessments (
+            assessment_id, assessment_name, job_opening_id,
+            duration_minutes, passing_cutoff, total_marks,
+            question_type, questions_per_skill, attempts_allowed,
+            total_questions, status, created_at, updated_at
+          ) VALUES (?, 'Standard Company Screening Assessment', ?, 15, 75, 100, 'MCQ', 1, 1, ?, 'Ready', ?, ?)`,
+          [assessId, job.job_opening_id, standardQuestions.length, now, now]
+        );
+        for (const q of standardQuestions) {
+          db.run(
+            `INSERT INTO questions (
+              assessment_id, skill_name, question_order, question_text,
+              option_a, option_b, option_c, option_d, correct_option, marks, explanation, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              assessId,
+              q.skill_name,
+              q.question_order,
+              q.question_text,
+              q.option_a,
+              q.option_b,
+              q.option_c,
+              q.option_d,
+              q.correct_option,
+              q.marks,
+              q.explanation,
+              now,
+            ]
+          );
+        }
+      });
+      assessment = db.get('SELECT * FROM assessments WHERE assessment_id = ?', [assessId]);
+    }
+
+    if (!candidate) {
+      const displayName = name || (email ? email.split('@')[0] : 'Candidate');
+      const parts = displayName.split(/\s+/);
+      const firstName = parts[0] || displayName;
+      const lastName = parts.slice(1).join(' ') || '-';
+      const candidateId = providedCandidateId || `CAND_${Date.now()}`;
+
+      db.run(
+        `INSERT INTO candidates (
+          candidate_id, candidate_name, first_name, last_name, email, mobile_number,
+          job_opening_id, job_title, required_skills, candidate_skills, recruitment_stage,
+          created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, '[]', 'Engaged', ?, ?)`,
+        [
+          candidateId,
+          displayName,
+          firstName,
+          lastName,
+          email || `${candidateId.toLowerCase()}@candidate.local`,
+          job.job_opening_id,
+          job.job_title,
+          job.required_skills || '[]',
+          now,
+          now,
+        ]
+      );
+      candidate = db.get('SELECT * FROM candidates WHERE candidate_id = ?', [candidateId]);
+    }
+
+    // Reuse existing assignment for this candidate if one exists (preserves Pending / In Progress / Completed state)
+    let assignment = db.get(
+      'SELECT * FROM assessment_assignments WHERE candidate_id = ? ORDER BY id DESC LIMIT 1',
+      [candidate.candidate_id]
+    );
+
+    if (!assignment) {
+      const token = uuidv4();
+      const baseFrontendUrl = env.frontendUrl.replace(/\/$/, '');
+      const invitationUrl = `${baseFrontendUrl}/assessment/${token}`;
+
+      const insertRes = db.run(
+        `INSERT INTO assessment_assignments (
+          token, assessment_id, candidate_id, job_opening_id, status, invitation_url, assigned_at
+        ) VALUES (?, ?, ?, ?, 'Pending', ?, ?)`,
+        [token, assessment.assessment_id, candidate.candidate_id, candidate.job_opening_id || job.job_opening_id, invitationUrl, now]
+      );
+      assignment = db.get('SELECT * FROM assessment_assignments WHERE id = ?', [insertRes.lastInsertRowid]);
+    }
+
+    return res.json({
+      token: assignment.token,
+      invitation_url: assignment.invitation_url,
+      status: assignment.status,
+      candidate: {
+        candidate_id: candidate.candidate_id,
+        candidate_name: candidate.candidate_name,
+        email: candidate.email,
+      },
+    });
+  });
 
   // Fetch candidate-safe assessment details by unique invitation token.
   // SECURITY: Never expose correct_option or explanation in this endpoint.
