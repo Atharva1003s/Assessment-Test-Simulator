@@ -103,7 +103,7 @@ export const UniversalAssessmentEntry: React.FC = () => {
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Bob DaMinion"
+              placeholder="e.g. Alex Taylor"
               className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
             />
           </div>

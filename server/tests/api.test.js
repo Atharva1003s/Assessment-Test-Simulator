@@ -40,18 +40,38 @@ async function runTests() {
   const unauthRes = await request(app).get('/api/candidates');
   assert.strictEqual(unauthRes.status, 401, 'Unauthenticated request must return 401');
 
-  // 4. Verify demo seeded candidate Bob DaMinion & job
-  const bobRes = await request(app)
-    .get('/api/candidates/249064000000417018')
-    .set('x-api-key', apiKey);
-  assert.strictEqual(bobRes.status, 200);
-  assert.strictEqual(bobRes.body.candidate.candidate_name, 'Bob DaMinion');
-  assert.strictEqual(bobRes.body.candidate.email, 'bob.daminion@gmail.com');
-  assert.strictEqual(bobRes.body.candidate.job_opening_id, '2490640000000401110');
-  console.log('PASS: Demo candidate Bob DaMinion & AI/ML Engineer job verified.');
+  // 4. Verify initial candidates & results lists start empty, then create & assign a candidate via API
+  const initialCandidatesRes = await request(app).get('/api/candidates').set('x-api-key', apiKey);
+  assert.strictEqual(initialCandidatesRes.status, 200);
+  assert.strictEqual(initialCandidatesRes.body.candidates.length, 0, 'Initial candidates list must be empty');
+
+  const initialResultsRes = await request(app).get('/api/results').set('x-api-key', apiKey);
+  assert.strictEqual(initialResultsRes.status, 200);
+  assert.strictEqual(initialResultsRes.body.results.length, 0, 'Initial results list must be empty');
+
+  const createCandRes = await request(app)
+    .post('/api/candidates')
+    .set('x-api-key', apiKey)
+    .send({
+      candidate_id: 'CAND_TEST_001',
+      first_name: 'Alex',
+      last_name: 'Taylor',
+      email: 'alex.taylor@example.com',
+      job_opening_id: '2490640000000401110',
+      recruitment_stage: 'Engaged',
+    });
+  assert.strictEqual(createCandRes.status, 201);
+
+  const assignAlexRes = await request(app)
+    .post('/api/assessments/assign')
+    .set('x-api-key', apiKey)
+    .send({ candidate_id: 'CAND_TEST_001' });
+  assert.strictEqual(assignAlexRes.status, 201);
+  const alexToken = assignAlexRes.body.assignment.token;
+  console.log('PASS: Empty initial candidate state & API candidate creation/assignment verified.');
 
   // 5. Verify Candidate Portal GET /:token does NOT expose correct_option
-  const portalRes = await request(app).get('/api/assessments/demo-bob-daminion-ai-ml');
+  const portalRes = await request(app).get(`/api/assessments/${alexToken}`);
   assert.strictEqual(portalRes.status, 200);
   assert.strictEqual(portalRes.body.questions.length, 10);
   for (const q of portalRes.body.questions) {
@@ -60,8 +80,8 @@ async function runTests() {
   }
   console.log('PASS: Candidate portal hides correct answers securely.');
 
-  // 6. Start, autosave, and submit Bob DaMinion with 8/10 correct (80% >= 75% = PASS)
-  const startRes = await request(app).post('/api/assessments/demo-bob-daminion-ai-ml/start');
+  // 6. Start, autosave, and submit with 8/10 correct (80% >= 75% = PASS)
+  const startRes = await request(app).post(`/api/assessments/${alexToken}/start`);
   assert.strictEqual(startRes.status, 200);
   assert.strictEqual(startRes.body.status, 'In Progress');
 
@@ -70,7 +90,7 @@ async function runTests() {
     'ASSESS_001',
   ]);
   const ansRes1 = await request(app)
-    .post('/api/assessments/demo-bob-daminion-ai-ml/answer')
+    .post(`/api/assessments/${alexToken}/answer`)
     .send({ question_id: dbQuestions[0].id, selected_option: dbQuestions[0].correct_option });
   assert.strictEqual(ansRes1.status, 200);
 
@@ -81,25 +101,25 @@ async function runTests() {
   });
 
   const submitRes = await request(app)
-    .post('/api/assessments/demo-bob-daminion-ai-ml/submit')
+    .post(`/api/assessments/${alexToken}/submit`)
     .send({ answers: answersPayload });
   assert.strictEqual(submitRes.status, 200);
   assert.strictEqual(submitRes.body.submitted, true);
-  assert.strictEqual(submitRes.body.confirmation.candidate_id, '249064000000417018');
+  assert.strictEqual(submitRes.body.confirmation.candidate_id, 'CAND_TEST_001');
 
   // Duplicate submission must be blocked with 409
   const dupRes = await request(app)
-    .post('/api/assessments/demo-bob-daminion-ai-ml/submit')
+    .post(`/api/assessments/${alexToken}/submit`)
     .send({ answers: {} });
   assert.strictEqual(dupRes.status, 409, 'Duplicate submissions must be rejected with 409');
 
   // 7. Verify Evaluation Result & AutomationEdge JSON format (80% PASS -> Interview)
-  const bobResultRes = await request(app)
-    .get('/api/results/249064000000417018')
+  const alexResultRes = await request(app)
+    .get('/api/results/CAND_TEST_001')
     .set('x-api-key', apiKey);
-  assert.strictEqual(bobResultRes.status, 200);
-  const aePayload = bobResultRes.body.automationedge_payload;
-  assert.strictEqual(aePayload.candidate_id, '249064000000417018');
+  assert.strictEqual(alexResultRes.status, 200);
+  const aePayload = alexResultRes.body.automationedge_payload;
+  assert.strictEqual(aePayload.candidate_id, 'CAND_TEST_001');
   assert.strictEqual(aePayload.job_id, '2490640000000401110');
   assert.strictEqual(aePayload.percentage, 80);
   assert.strictEqual(aePayload.marks_obtained, 80);

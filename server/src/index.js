@@ -10,7 +10,7 @@ async function startServer() {
   const app = createApp(dbManager);
   app.listen(env.port, () => {
     console.log(`TalentAssess AI Backend running on http://localhost:${env.port}`);
-    console.log(`Demo Assessment URL: ${env.frontendUrl}/assessment/demo-bob-daminion-ai-ml`);
+    console.log(`Candidate Assessment URL: ${env.frontendUrl}/assessment`);
   });
 }
 

@@ -96,13 +96,13 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
           <div className="rounded-lg bg-navy-900/90 border border-navy-800 p-3">
             <div className="flex items-center gap-2 text-xs font-semibold text-blue-300 mb-1">
               <ShieldCheck className="w-4 h-4" />
-              Demo Candidate Portal
+              Candidate Exam Portal
             </div>
             <p className="text-[11px] text-navy-300 leading-relaxed mb-2">
-              Test Bob DaMinion&apos;s live AI/ML Engineer assessment flow.
+              Open the unified 10-question company screening test.
             </p>
             <Link
-              to="/assessment/demo-bob-daminion-ai-ml"
+              to="/assessment"
               target="_blank"
               className="inline-flex items-center justify-center gap-1.5 w-full py-1.5 px-2.5 rounded-md bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white transition-colors"
             >
