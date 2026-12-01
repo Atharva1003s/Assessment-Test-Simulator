@@ -223,6 +223,21 @@ async function runTests() {
   assert.strictEqual(univResultRes.body.automationedge_payload.candidate_id, '249064000000987654');
   console.log('PASS: Universal email Start Assessment preserves exact candidate_id in results.');
 
+  // 10. Verify DELETE /api/candidates/:candidateId removes candidate and related results
+  const delRes = await request(app)
+    .delete('/api/candidates/249064000000987654')
+    .set('x-api-key', apiKey);
+  assert.strictEqual(delRes.status, 200);
+  const afterDelCand = await request(app)
+    .get('/api/candidates/249064000000987654')
+    .set('x-api-key', apiKey);
+  assert.strictEqual(afterDelCand.status, 404);
+  const afterDelResult = await request(app)
+    .get('/api/results/249064000000987654')
+    .set('x-api-key', apiKey);
+  assert.strictEqual(afterDelResult.status, 404);
+  console.log('PASS: DELETE /api/candidates/:candidateId cascades cleanly.');
+
   console.log('\nALL BACKEND TESTS PASSED SUCCESSFULLY!');
 }
 

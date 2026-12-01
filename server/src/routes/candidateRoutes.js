@@ -286,6 +286,31 @@ function createCandidateRouter(db) {
     return res.json({ message: 'Candidate updated.', candidate: formatCandidateRow(updated) });
   });
 
+  router.delete('/:candidateId', requireRecruiterOrApiKey, (req, res) => {
+    const candidateId = req.params.candidateId;
+    const existing = db.get('SELECT * FROM candidates WHERE candidate_id = ?', [candidateId]);
+    if (!existing) {
+      return res.status(404).json({ error: 'Candidate not found.' });
+    }
+
+    db.transaction(() => {
+      db.run(
+        `DELETE FROM candidate_answers
+         WHERE assignment_id IN (SELECT id FROM assessment_assignments WHERE candidate_id = ?)`,
+        [candidateId]
+      );
+      db.run('DELETE FROM assessment_results WHERE candidate_id = ?', [candidateId]);
+      db.run('DELETE FROM assessment_assignments WHERE candidate_id = ?', [candidateId]);
+      db.run('DELETE FROM integration_logs WHERE candidate_id = ?', [candidateId]);
+      db.run('DELETE FROM candidates WHERE candidate_id = ?', [candidateId]);
+    });
+
+    return res.json({
+      message: `Candidate ${existing.candidate_name} (${candidateId}) deleted successfully.`,
+      candidate_id: candidateId,
+    });
+  });
+
   return router;
 }
 

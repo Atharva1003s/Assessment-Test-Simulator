@@ -11,6 +11,7 @@ import {
   X,
   FileText,
   Filter,
+  Trash2,
 } from 'lucide-react';
 import { api } from '../services/api';
 import { Candidate, JobOpening } from '../types';
@@ -26,6 +27,7 @@ export const CandidatesPage: React.FC = () => {
   const [selectedCandidate, setSelectedCandidate] = useState<Candidate | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [assigningId, setAssigningId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [bannerMsg, setBannerMsg] = useState<string | null>(null);
 
   // Add Candidate Modal state
@@ -91,6 +93,28 @@ export const CandidatesPage: React.FC = () => {
     navigator.clipboard.writeText(url);
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 2000);
+  };
+
+  const handleDeleteCandidate = async (candidate: Candidate) => {
+    const confirmed = window.confirm(
+      `Delete candidate "${candidate.candidate_name}" (ID: ${candidate.candidate_id}) and all their assessment records?`
+    );
+    if (!confirmed) return;
+
+    setDeletingId(candidate.candidate_id);
+    setBannerMsg(null);
+    try {
+      const res = await api.delete(`/candidates/${encodeURIComponent(candidate.candidate_id)}`);
+      if (selectedCandidate?.candidate_id === candidate.candidate_id) {
+        setSelectedCandidate(null);
+      }
+      setBannerMsg(res.data.message || `Deleted candidate ${candidate.candidate_name}.`);
+      await fetchCandidates();
+    } catch (err: any) {
+      setBannerMsg(err.response?.data?.error || 'Failed to delete candidate.');
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   const handleCreateCandidate = async (e: React.FormEvent) => {
@@ -314,6 +338,15 @@ export const CandidatesPage: React.FC = () => {
                             <ExternalLink className="w-3 h-3" />
                           </Link>
                         ) : null}
+                        <button
+                          onClick={() => handleDeleteCandidate(c)}
+                          disabled={deletingId === c.candidate_id}
+                          title="Delete Candidate"
+                          aria-label={`Delete ${c.candidate_name}`}
+                          className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
                       </div>
                     </td>
                   </tr>
