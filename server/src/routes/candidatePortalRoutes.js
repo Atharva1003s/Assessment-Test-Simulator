@@ -22,17 +22,16 @@ function createCandidatePortalRouter(db) {
     const body = req.body || {};
     const email = String(body.email || '').trim().toLowerCase();
     const name = String(body.name || body.candidate_name || '').trim();
-    const providedCandidateId = String(body.candidate_id || '').trim();
+    const providedCandidateId = String(body.candidate_id || body.candidateId || '').trim();
 
-    if (!email && !providedCandidateId) {
-      return res.status(400).json({ error: 'Please enter your email address to start the assessment.' });
+    if (!providedCandidateId && !email) {
+      return res.status(400).json({ error: 'Please enter your Candidate ID and email address to start the assessment.' });
     }
 
     let candidate = null;
     if (providedCandidateId) {
       candidate = db.get('SELECT * FROM candidates WHERE candidate_id = ?', [providedCandidateId]);
-    }
-    if (!candidate && email) {
+    } else if (email) {
       candidate = db.get('SELECT * FROM candidates WHERE LOWER(email) = ?', [email]);
     }
 
@@ -122,6 +121,18 @@ function createCandidatePortalRouter(db) {
         ]
       );
       candidate = db.get('SELECT * FROM candidates WHERE candidate_id = ?', [candidateId]);
+    } else if (providedCandidateId && (name || email)) {
+      const updatedName = name || candidate.candidate_name;
+      const parts = updatedName.split(/\s+/);
+      const firstName = parts[0] || updatedName;
+      const lastName = parts.slice(1).join(' ') || candidate.last_name || '-';
+      db.run(
+        `UPDATE candidates
+         SET candidate_name = ?, first_name = ?, last_name = ?, email = ?, updated_at = ?
+         WHERE candidate_id = ?`,
+        [updatedName, firstName, lastName, email || candidate.email, now, candidate.candidate_id]
+      );
+      candidate = db.get('SELECT * FROM candidates WHERE candidate_id = ?', [candidate.candidate_id]);
     }
 
     // Reuse existing assignment for this candidate if one exists (preserves Pending / In Progress / Completed state)

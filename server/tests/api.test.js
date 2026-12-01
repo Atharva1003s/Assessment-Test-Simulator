@@ -189,20 +189,39 @@ async function runTests() {
   assert.strictEqual(samResult.body.automationedge_payload.next_stage, 'Assessment Failed');
   console.log('PASS: FAIL evaluation (<75%) & next_stage = "Assessment Failed" verified.');
 
-  // 9. Verify universal email entry endpoint returns a working token with the same questions
+  // 9. Verify universal email entry endpoint preserves exact candidate_id from email/form
   const univRes = await request(app)
     .post('/api/assessments/universal-start')
-    .send({ name: 'Walkin Candidate', email: 'walkin@example.com' });
+    .send({ candidate_id: '249064000000987654', name: 'Walkin Candidate', email: 'walkin@example.com' });
   assert.strictEqual(univRes.status, 200);
+  assert.strictEqual(univRes.body.candidate.candidate_id, '249064000000987654');
   assert.ok(univRes.body.token);
   const univPortalRes = await request(app).get(`/api/assessments/${univRes.body.token}`);
   assert.strictEqual(univPortalRes.status, 200);
+  assert.strictEqual(univPortalRes.body.candidate.candidate_id, '249064000000987654');
   assert.deepStrictEqual(
     univPortalRes.body.questions.map((q) => q.question_text),
     dbQuestions.map((q) => q.question_text),
     'Universal email link must serve the exact same company questions'
   );
-  console.log('PASS: Universal email Start Assessment entry verified.');
+
+  // Submit universal candidate and verify GET /api/results returns the exact same candidate_id
+  await request(app).post(`/api/assessments/${univRes.body.token}/start`);
+  const univAnswers = {};
+  univPortalRes.body.questions.forEach((q, idx) => {
+    univAnswers[q.id] = dbQuestions[idx].correct_option;
+  });
+  await request(app)
+    .post(`/api/assessments/${univRes.body.token}/submit`)
+    .send({ answers: univAnswers });
+
+  const univResultRes = await request(app)
+    .get('/api/results/249064000000987654')
+    .set('x-api-key', apiKey);
+  assert.strictEqual(univResultRes.status, 200);
+  assert.strictEqual(univResultRes.body.result.candidate_id, '249064000000987654');
+  assert.strictEqual(univResultRes.body.automationedge_payload.candidate_id, '249064000000987654');
+  console.log('PASS: Universal email Start Assessment preserves exact candidate_id in results.');
 
   console.log('\nALL BACKEND TESTS PASSED SUCCESSFULLY!');
 }

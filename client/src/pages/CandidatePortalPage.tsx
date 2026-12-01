@@ -27,15 +27,16 @@ export const UniversalAssessmentEntry: React.FC = () => {
   const [searchParams] = useSearchParams();
   const queryEmail = searchParams.get('email') || '';
   const queryName = searchParams.get('name') || searchParams.get('candidate_name') || '';
-  const queryCandidateId = searchParams.get('candidate_id') || '';
+  const queryCandidateId = searchParams.get('candidate_id') || searchParams.get('id') || '';
 
+  const [candidateId, setCandidateId] = useState(queryCandidateId);
   const [name, setName] = useState(queryName);
   const [email, setEmail] = useState(queryEmail);
-  const [submitting, setSubmitting] = useState(Boolean(queryEmail || queryCandidateId));
+  const [submitting, setSubmitting] = useState(Boolean(queryCandidateId && queryEmail));
   const [error, setError] = useState('');
 
   const startUniversalSession = useCallback(
-    async (payload: { name: string; email: string; candidate_id?: string }) => {
+    async (payload: { candidate_id: string; name: string; email: string }) => {
       setSubmitting(true);
       setError('');
       try {
@@ -50,21 +51,25 @@ export const UniversalAssessmentEntry: React.FC = () => {
   );
 
   useEffect(() => {
-    if (queryEmail || queryCandidateId) {
+    if (queryCandidateId && queryEmail) {
       startUniversalSession({
+        candidate_id: queryCandidateId,
         name: queryName,
         email: queryEmail,
-        candidate_id: queryCandidateId || undefined,
       });
     }
   }, [queryEmail, queryName, queryCandidateId, startUniversalSession]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    startUniversalSession({ name: name.trim(), email: email.trim() });
+    startUniversalSession({
+      candidate_id: candidateId.trim(),
+      name: name.trim(),
+      email: email.trim(),
+    });
   };
 
-  if (submitting && (queryEmail || queryCandidateId) && !error) {
+  if (submitting && queryCandidateId && queryEmail && !error) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
         <div className="text-center space-y-2">
@@ -90,10 +95,23 @@ export const UniversalAssessmentEntry: React.FC = () => {
 
         <h1 className="text-xl font-bold text-navy-950">Start Your Assessment</h1>
         <p className="text-sm text-slate-600 mt-1">
-          Enter your details to begin the 10-question general aptitude &amp; workplace screening assessment (15 minutes, 100 marks).
+          Enter the Candidate ID from your email along with your name and email address to begin the 10-question assessment (15 minutes, 100 marks).
         </p>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+              Candidate ID
+            </label>
+            <input
+              type="text"
+              required
+              value={candidateId}
+              onChange={(e) => setCandidateId(e.target.value)}
+              placeholder="Enter Candidate ID from your email"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-600"
+            />
+          </div>
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
               Full Name
